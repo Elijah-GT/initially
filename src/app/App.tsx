@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { chromeModelAvailability } from '../ai/chrome';
 import { expandInCloud, expandOnDevice, initializeOnDevice } from '../ai/expand';
 import { expansionPrompt } from '../ai/prompts';
-import { DEFAULT_CONFIG } from '../config';
+import { DEFAULT_CONFIG, type AppConfig } from '../config';
 import { formatSlots, parseAbbreviation, type Slot } from '../core/abbrev';
-import { findPhrases, recordPhrase, removePhrase, STARTER_PHRASES, type Phrase } from '../core/phrases';
+import { findPhrases, mergePhrases, recordPhrase, removePhrase, STARTER_PHRASES, type Phrase } from '../core/phrases';
 import { CLOUD_REASON_TEXT, MAX_SAVED, route, type Candidate, type PrivacyMode, type RouteState } from '../core/router';
 import { loadJson, saveJson } from '../core/store';
 import { DEMO_PROFILE } from '../probe/samples';
@@ -21,7 +21,10 @@ const KEYS = {
   phrases: 'initially.phrases',
   cloudLog: 'initially.cloudLog',
   voice: 'initially.voice',
+  sync: 'initially.sync',
 };
+
+type SyncModule = typeof import('../cloud/sync');
 
 function usePersisted<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => loadJson(key, initial));
@@ -45,7 +48,11 @@ function spellingWord(typed: string): boolean {
 }
 
 export function App() {
-  const config = DEFAULT_CONFIG;
+  const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
+  const [configSource, setConfigSource] = useState<'remote' | 'default'>('default');
+  const [syncOn, setSyncOn] = usePersisted(KEYS.sync, false);
+  const [syncStatus, setSyncStatus] = useState('');
+  const syncRef = useRef<{ sync: SyncModule; uid: string } | null>(null);
   const [typed, setTyped] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [partnerDraft, setPartnerDraft] = useState('');
@@ -79,6 +86,68 @@ export function App() {
   useEffect(() => {
     void refreshAvailability();
   }, [refreshAvailability]);
+
+  // Remote Config: defaults apply at once; fetched and live-updated values replace them. Loaded lazily.
+  useEffect(() => {
+    let stop = () => {};
+    let cancelled = false;
+    void import('../cloud/remoteConfig')
+      .then(({ watchConfig }) => {
+        if (cancelled) return;
+        stop = watchConfig((next, source) => {
+          setConfig(next);
+          setConfigSource(source);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, []);
+
+  // Opt-in sync: sign in anonymously, merge this device's phrases with the account's, then follow the account.
+  useEffect(() => {
+    if (!syncOn) {
+      setSyncStatus('');
+      return;
+    }
+    let cancelled = false;
+    let stop = () => {};
+    setSyncStatus('Connecting…');
+    void (async () => {
+      try {
+        const sync = await import('../cloud/sync');
+        const { uid } = await sync.ensureSignedIn();
+        const [remotePhrases, remoteProfile] = await Promise.all([sync.fetchPhrases(uid), sync.fetchProfile(uid)]);
+        if (cancelled) return;
+        const merged = mergePhrases(latest.current.phrases, remotePhrases);
+        setPhrases(merged);
+        // Writes go to the offline cache at once and reach the server when it's reachable.
+        sync.savePhrases(uid, merged).catch((err: unknown) => setSyncStatus(`Sync error: ${errorText(err)}`));
+        if (remoteProfile !== null) setProfile(remoteProfile);
+        else sync.saveProfile(uid, latest.current.profile).catch(() => {});
+        syncRef.current = { sync, uid };
+        stop = sync.watchPhrases(uid, setPhrases, (err) => setSyncStatus(`Sync error: ${err.message}`));
+        setSyncStatus(`On · anonymous account ${uid.slice(0, 6)}…`);
+      } catch (err) {
+        if (!cancelled) setSyncStatus(`Sync failed: ${errorText(err)}`);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stop();
+      syncRef.current = null;
+    };
+  }, [syncOn, setPhrases, setProfile]);
+
+  // Profile edits reach the synced account after a short pause.
+  useEffect(() => {
+    const target = syncRef.current;
+    if (!target) return;
+    const timer = setTimeout(() => target.sync.saveProfile(target.uid, profile).catch(() => {}), 1000);
+    return () => clearTimeout(timer);
+  }, [profile]);
 
   const run = useCallback(
     (forSlots: Slot[], rejectedNow: string[]) => {
@@ -145,7 +214,11 @@ export function App() {
   function pick(c: Candidate) {
     speak(c.text, voice);
     setTurns((t) => [...t, { who: 'me', text: c.text }]);
-    setPhrases((p) => recordPhrase(p, c.text, Date.now()));
+    const now = Date.now();
+    const next = recordPhrase(phrases, c.text, now);
+    setPhrases(next);
+    const changed = next.find((p) => p.lastUsed === now);
+    if (syncRef.current && changed) syncRef.current.sync.savePhrase(syncRef.current.uid, changed).catch(() => {});
     setStats((s) => ({ typed: s.typed + typed.length + 1, full: s.full + c.text.length, picks: s.picks + 1 }));
     runId.current++;
     setResult(null);
@@ -212,7 +285,7 @@ export function App() {
         <div className="mode" role="radiogroup" aria-label="Privacy mode">
           <button role="radio" aria-checked={mode === 'private'} className={mode === 'private' ? 'on' : ''} onClick={() => setMode('private')}>
             Private
-            <small>never uses the cloud</small>
+            <small>AI never leaves this device</small>
           </button>
           <button role="radio" aria-checked={mode === 'hybrid'} className={mode === 'hybrid' ? 'on' : ''} onClick={() => setMode('hybrid')}>
             Hybrid
@@ -357,7 +430,8 @@ export function App() {
         <section className="panel">
           <h2>About me</h2>
           <p className="muted">
-            Both models read this to suggest sentences in your voice. It stays on this device, and goes to the cloud only with Hybrid requests.
+            Both models read this to suggest sentences in your voice. It stays on this device, goes to the cloud model only with Hybrid requests,
+            and to your account only if sync is on (Settings).
           </p>
           <textarea value={profile} onChange={(e) => setProfile(e.target.value)} rows={4} aria-label="About me" />
         </section>
@@ -374,7 +448,13 @@ export function App() {
                 <li key={p.text}>
                   <span>{p.text}</span>
                   <span className="muted mono">{p.uses}×</span>
-                  <button onClick={() => setPhrases((list) => removePhrase(list, p.text))} aria-label={`Remove ${p.text}`}>
+                  <button
+                    onClick={() => {
+                      setPhrases((list) => removePhrase(list, p.text));
+                      if (syncRef.current) syncRef.current.sync.deletePhrase(syncRef.current.uid, p.text).catch(() => {});
+                    }}
+                    aria-label={`Remove ${p.text}`}
+                  >
                     Remove
                   </button>
                 </li>
@@ -421,9 +501,16 @@ export function App() {
           <div className="buttons">
             <button onClick={() => speak('This is how I sound.', voice)}>Test voice</button>
           </div>
-          <p className="muted">
-            Cloud policy: {config.cloud_policy} · candidates per model: {config.candidate_count} · conversation turns sent: {config.history_turns} ·
-            prompt {config.prompt_version}. Remote Config will control these.
+          <h3>Sync</h3>
+          <label className="check">
+            <input type="checkbox" checked={syncOn} onChange={(e) => setSyncOn(e.target.checked)} />
+            Back up and sync my About me text and saved phrases (anonymous account, Firestore). Conversations are never stored.
+          </label>
+          {syncStatus && <p className="muted">{syncStatus}</p>}
+          <h3>Remote Config ({configSource === 'remote' ? 'from Firebase' : 'built-in defaults'})</h3>
+          <p className="muted mono">
+            cloud_policy={config.cloud_policy} · candidate_count={config.candidate_count} · history_turns={config.history_turns} ·
+            cloud_model={config.cloud_model} · prompt_version={config.prompt_version}
           </p>
         </section>
       )}

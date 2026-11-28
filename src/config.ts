@@ -20,3 +20,26 @@ export const DEFAULT_CONFIG: AppConfig = {
   cloud_policy: 'no_keyword',
   prompt_version: 'v1',
 };
+
+const POLICIES: CloudPolicy[] = ['no_keyword', 'on_request'];
+
+function intInRange(raw: string | undefined, min: number, max: number, fallback: number): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
+
+/**
+ * Turns raw Remote Config strings into settings. Anything missing or out of range keeps its default,
+ * so a bad console edit can't break the app.
+ */
+export function parseConfig(raw: Partial<Record<keyof AppConfig, string>>): AppConfig {
+  const d = DEFAULT_CONFIG;
+  const policy = raw.cloud_policy as CloudPolicy | undefined;
+  return {
+    cloud_model: raw.cloud_model?.trim() || d.cloud_model,
+    candidate_count: intInRange(raw.candidate_count, 1, 8, d.candidate_count),
+    history_turns: intInRange(raw.history_turns, 0, 20, d.history_turns),
+    cloud_policy: policy && POLICIES.includes(policy) ? policy : d.cloud_policy,
+    prompt_version: raw.prompt_version?.trim() || d.prompt_version,
+  };
+}

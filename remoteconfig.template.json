@@ -1,0 +1,29 @@
+{
+  "parameters": {
+    "cloud_policy": {
+      "defaultValue": { "value": "no_keyword" },
+      "description": "When Hybrid mode uses the cloud by itself. no_keyword: whenever no word is spelled out. on_request: only on None of these or an on-device failure.",
+      "valueType": "STRING"
+    },
+    "candidate_count": {
+      "defaultValue": { "value": "5" },
+      "description": "Most suggestions taken from each model (1-8).",
+      "valueType": "NUMBER"
+    },
+    "history_turns": {
+      "defaultValue": { "value": "6" },
+      "description": "Conversation lines included in each prompt (0-20).",
+      "valueType": "NUMBER"
+    },
+    "cloud_model": {
+      "defaultValue": { "value": "gemini-3.5-flash-lite" },
+      "description": "Cloud model name shown in the cloud log. Informational until model switching ships.",
+      "valueType": "STRING"
+    },
+    "prompt_version": {
+      "defaultValue": { "value": "v1" },
+      "description": "Prompt revision, recorded with evaluation results.",
+      "valueType": "STRING"
+    }
+  }
+}

@@ -45,8 +45,8 @@ Pieces separated by single spaces alternate between runs of initials and spelled
 | AI Logic | Constrained on-device model per abbreviation shape; cloud model for escalation |
 | App Check | Debug token in dev (working); reCAPTCHA Enterprise when hosted |
 | Remote Config | `cloud_model` (`gemini-3.5-flash-lite`), `candidate_count` (5), `history_turns` (6), `cloud_policy` (`no_keyword`), `prompt_version` (`v1`) |
-| Auth | Anonymous by default; optional Google sign-in to sync |
-| Firestore | `users/{uid}/profile` (the "About me" text), `users/{uid}/phrases/{id}` (text, initials, uses, last used). Owner-only rules, offline cache. Conversation text is never stored |
+| Auth | Anonymous, only when sync is turned on; optional Google sign-in later |
+| Firestore | Opt-in sync (off by default, because the profile can hold health details): `users/{uid}` (`profile`, `updatedAt`) and `users/{uid}/phrases/{hash}` (`text`, `uses`, `lastUsed`). Owner-only rules with strict schemas, offline cache, Standard edition in nam5. Conversation text is never stored |
 | Hosting | Free hosted demo |
 
 ## Interface
