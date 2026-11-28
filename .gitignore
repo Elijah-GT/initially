@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.firebase/
+*.log
+
+# Local secrets: Firebase config values and App Check debug tokens stay out of git
+.env.local
+.env.*.local
