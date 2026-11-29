@@ -28,7 +28,7 @@ People who type with their eyes or a head pointer, including many people living 
 
 ## How we built it (Firebase AI Logic and hybrid inference)
 
-- **Firebase AI Logic** runs the cloud model (`gemini-3.5-flash-lite`, JSON output) and downloads Gemini Nano with `initializeDeviceModel`. **App Check** (reCAPTCHA Enterprise on the hosted site) is enforced for AI Logic.
+- **Firebase AI Logic runs both sides of the hybrid:** the cloud model (`gemini-3.5-flash-lite`, `ONLY_IN_CLOUD`, JSON output) and Gemini Nano (`ONLY_ON_DEVICE`, with a JSON response constraint) for on-device suggestions and privacy briefs. It also downloads Nano with `initializeDeviceModel`. **App Check** (reCAPTCHA Enterprise on the hosted site) is enforced for AI Logic.
 - A **router** decides, per request, which sources run: phrase memory always; in Private mode Gemini Nano only; in Hybrid mode the cloud first and Nano as the fallback. Every rule, such as "Private mode never calls the cloud", is unit-tested with fake models.
 - **Code checks every sentence** against the letters typed, so a model can't slip in a sentence that doesn't match.
 - **Gemini Nano as a privacy gatekeeper:** with one Remote Config switch, Nano condenses the private profile and the conversation into a brief on the device, code strips names, ages and acronyms, and the cloud gets only that. We measured the trade-off rather than guessing: zero private terms sent, at a cost of 13 points of accuracy, so it ships as a switch.
@@ -50,7 +50,7 @@ The first suggestion appears in about 0.9 s in Hybrid mode and 1.9 s on-device.
 ## Challenges we ran into
 
 - **Gemini Nano alone wasn't good enough for new sentences.** Constrained decoding, forcing every word to start with the right letter, produced sentences that fit the letters but meant nothing ("Many feet a chair"), about 10% exact on held-out data. Letting Nano write freely and ranking its answers by fit was more natural, but still only 9% exact. So we changed the design: the cloud is the engine for new sentences, Nano covers privacy and offline use, and phrase memory covers repeats.
-- **Hanging on-device calls.** The SDK can't cancel an on-device generation, and one runaway generation blocked every later call. We call Gemini Nano through Chrome's Prompt API with a real abort and session cleanup, and keep the cloud on Firebase AI Logic.
+- **Hanging on-device calls.** The SDK can't cancel an on-device generation, and in early tests one runaway generation blocked every later call. Every Gemini Nano call still goes through Firebase AI Logic (`ONLY_ON_DEVICE`), but one that passes 15 s fails, and until it settles, Nano calls use Chrome's Prompt API directly, which can abort. The app never freezes.
 - **Free-tier limits.** The daily cloud quota ran out in the middle of an evaluation run, so the runner pauses between cloud calls and the hosted demo shows a clear error when the limit is hit.
 
 ## Accomplishments we're proud of
@@ -71,4 +71,4 @@ The on-device model's best job wasn't the one we planned. It was weak at decodin
 
 ## Built with
 
-Firebase AI Logic · Gemini 3.5 Flash-Lite · Gemini Nano (Chrome Prompt API) · Firebase App Check · reCAPTCHA Enterprise · Remote Config · Firebase Authentication · Cloud Firestore · Firebase Hosting · React · TypeScript · Vite · Vitest
+Firebase AI Logic · Gemini 3.5 Flash-Lite · Gemini Nano · Firebase App Check · reCAPTCHA Enterprise · Remote Config · Firebase Authentication · Cloud Firestore · Firebase Hosting · React · TypeScript · Vite · Vitest

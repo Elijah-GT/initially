@@ -1,8 +1,7 @@
 /**
- * Gemini Nano through Chrome's Prompt API, called directly rather than through the Firebase SDK's
- * on-device mode. Reason (measured in the Phase 3 evaluation): the SDK cannot cancel an on-device
- * call, so one runaway generation blocked every later call. Here each call has a real abort and
- * its session is always destroyed. The cloud path still goes through Firebase AI Logic.
+ * The safeguard path: Gemini Nano through Chrome's Prompt API directly. Normal calls go through
+ * Firebase AI Logic (see onDevice.ts); the SDK cannot cancel an on-device call, so after one runs
+ * away, calls come here, where each has a real abort and its session is always destroyed.
  */
 
 type Session = {

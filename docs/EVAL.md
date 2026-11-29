@@ -43,6 +43,17 @@ In condensed mode (`cloud_context = condensed`), Gemini Nano turns the profile a
 - The cost is real: about 13 points of exact matches, because briefs lose specifics ("a physical symptom" instead of "breathing").
 - Not finished: the free tier's limit of **500 cloud requests per day** ran out during this run (4 items failed with 429, so the overall row on `#/eval` reads lower than the table above), the meaning judge stopped at 9 of 56, and the initials-only condensed run hasn't started. Both wait for the quota reset (midnight PT).
 
+## On-device through Firebase AI Logic (Nov 29)
+
+Gemini Nano calls moved from Chrome's Prompt API to Firebase AI Logic's `ONLY_ON_DEVICE` mode, with the Prompt API kept as a safeguard after a call passes 15 s (`src/ai/onDevice.ts`). The Private · initials + one word run was repeated on the same 112 items:
+
+| Private · initials + one word | Exact (new sentences) | Repeats | First suggestion (median) | Timeouts or errors |
+|---|---|---|---|---|
+| Prompt API directly (Nov 28) | 9 / 100 | 12 / 12 | 1.85 s | 0 |
+| **Firebase AI Logic on-device** (Nov 29) | **10 / 100** | 12 / 12 | 2.50 s | **0** |
+
+Accuracy held; each call is about 0.65 s slower, and no call hung. The meaning judge was not re-run for this row, so the 24 / 100 in the main table is from the Prompt API run. A cold start (the first call after Chrome loads the model) can still pass 15 s; that call fails and the next ones go through the safeguard until it settles.
+
 ## How we got here (what failed first)
 
 | Attempt (on-device) | Result |

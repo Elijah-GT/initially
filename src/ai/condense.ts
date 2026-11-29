@@ -1,6 +1,6 @@
 import { privateTerms, scrub } from '../core/privacy';
-import { CALL_TIMEOUT_MS } from './expand';
-import { promptNano } from './nano';
+import { CALL_TIMEOUT_MS, callOnDevice } from './expand';
+import type { OnDeviceVia } from './onDevice';
 import { CONDENSE_SYSTEM, condensePrompt } from './prompts';
 
 /** What Nano kept on the device and what it hands to the cloud instead. */
@@ -12,6 +12,8 @@ export type Condensed = {
   /** Characters of profile and earlier conversation that stayed on the device. */
   keptChars: number;
   ms: number;
+  /** Whether Firebase AI Logic or the Prompt API fallback ran the call. */
+  via: OnDeviceVia;
 };
 
 const SCHEMA = {
@@ -27,7 +29,13 @@ const SCHEMA = {
  */
 export async function condenseContext(profile: string, history: string[]): Promise<Condensed> {
   const started = performance.now();
-  const raw = await promptNano(CONDENSE_SYSTEM, condensePrompt(profile, history), SCHEMA, CALL_TIMEOUT_MS);
+  const { raw, via } = await callOnDevice({
+    key: 'condense',
+    system: CONDENSE_SYSTEM,
+    prompt: condensePrompt(profile, history),
+    schema: SCHEMA,
+    timeoutMs: CALL_TIMEOUT_MS,
+  });
   const text = String((JSON.parse(raw) as { brief?: unknown }).brief ?? '').trim();
   const { text: brief, removed } = scrub(text, privateTerms(profile));
   return {
@@ -35,6 +43,7 @@ export async function condenseContext(profile: string, history: string[]): Promi
     removedFromBrief: removed,
     keptChars: profile.length + history.join('\n').length,
     ms: Math.round(performance.now() - started),
+    via,
   };
 }
 

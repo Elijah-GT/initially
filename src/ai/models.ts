@@ -111,6 +111,15 @@ export function getModel(task: Task, mode: Mode): GenerativeModel {
   return build(`${task}:${mode}`, mode, specFor(task), true);
 }
 
+/**
+ * A Firebase AI Logic model that runs only on the device (Gemini Nano in Chrome), with its own
+ * system prompt and output schema. Cached by `key`, so each distinct prompt setup is built once.
+ */
+export function getOnDeviceModel(key: string, system: string, deviceSchema: object): GenerativeModel {
+  const spec: TaskSpec = { system, examples: [], deviceSchema, cloudSchema: SENTENCES_CLOUD };
+  return build(`device:${key}`, 'ONLY_ON_DEVICE', spec, false);
+}
+
 /** 'expand-context' is the JSON-pattern constraint used with a profile and conversation history in the prompt. */
 export type ConstrainedKind = 'expand-pattern' | 'expand-regex' | 'expand-context';
 

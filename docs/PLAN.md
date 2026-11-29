@@ -30,7 +30,7 @@ Pieces separated by single spaces alternate between runs of initials and spelled
 |---|---|---|---|
 | 0 | **Phrase memory** (no AI): saved and previously spoken sentences whose initials and words fit | Always, instantly | Saved |
 | 1 | **Cloud Gemini** (Firebase AI Logic): candidates checked to fit exactly | Hybrid mode, for every new input (`cloud_policy = always`) | Cloud, plus the reason |
-| 2 | **Nano on-device** (Chrome Prompt API, cancellable): writes likely replies freely from the conversation, the spelled word and the letters; code ranks them by fit | Private mode, offline, or when the cloud fails | On-device |
+| 2 | **Nano on-device** (Firebase AI Logic `ONLY_ON_DEVICE`, Prompt API safeguard): writes likely replies freely from the conversation, the spelled word and the letters; code ranks them by fit | Private mode, offline, or when the cloud fails | On-device |
 
 - **Two modes, chosen by the user:**
   - **Private:** the cloud never runs. When nothing local fits, the app suggests "spell one word to narrow it down".
@@ -38,7 +38,7 @@ Pieces separated by single spaces alternate between runs of initials and spelled
 - Every candidate passes the code checker; misses are dropped.
 - Every sentence the user speaks goes into phrase memory, so repeats become instant and local.
 - **Cloud log:** every cloud call records the time, reason, model, exact text sent and response. It's stored locally and can be cleared.
-- **SDK facts to handle:** `PREFER_ON_DEVICE` doesn't fall back when the on-device call throws, and the SDK can't cancel an on-device call (one runaway generation blocked every later call in the evaluation). So Nano is called through Chrome's Prompt API directly with a real abort and session cleanup, and the router handles fallback itself. The cloud path stays on Firebase AI Logic with App Check.
+- **SDK facts to handle:** `PREFER_ON_DEVICE` doesn't fall back when the on-device call throws, and the SDK can't cancel an on-device call (one runaway generation blocked every later call in the evaluation). So the router handles fallback itself, and Nano calls go through AI Logic's `ONLY_ON_DEVICE` mode with a 15 s limit; after a timeout, Nano calls use Chrome's Prompt API directly (real abort) until the runaway call settles. The cloud path stays on Firebase AI Logic with App Check.
 
 ## Firebase products
 

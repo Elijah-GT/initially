@@ -53,20 +53,21 @@ Measured on 112 held-out items (25 conversations, 100 unique sentences plus 12 r
 
 - "Found" means the intended sentence was among the suggestions, exactly or with the same meaning (judged by a separate cloud call).
 - Repeats come back instantly and on-device in every mode, from phrase memory.
+- The Private row was measured with Nano called through Chrome's Prompt API. Re-run with Nano through Firebase AI Logic's on-device mode, it scored 10 / 100 exact (from 9), with a 2.5 s median first suggestion and no hangs in 112 calls.
 - Honest read: the cloud is the engine for new sentences; Gemini Nano alone finds about a quarter of them. Private mode is fully private but weaker, and says so.
 
 ## Firebase
 
 | Product | How Initially uses it |
 |---|---|
-| **AI Logic** | Cloud expansion with `gemini-3.5-flash-lite` (`src/ai/models.ts`, `src/ai/expand.ts`); downloads the on-device model with `initializeDeviceModel` |
+| **AI Logic** | Hybrid inference: cloud expansion with `gemini-3.5-flash-lite` (`ONLY_IN_CLOUD`), and Gemini Nano suggestions and privacy briefs (`ONLY_ON_DEVICE`); downloads Nano with `initializeDeviceModel` (`src/ai/models.ts`, `src/ai/expand.ts`) |
 | **App Check** | reCAPTCHA Enterprise on the hosted site, debug token in development; enforced for AI Logic |
 | **Remote Config** | `cloud_policy`, `cloud_context`, `candidate_count`, `history_turns`, `cloud_model`, `prompt_version`, updated live |
 | **Authentication** | Anonymous sign-in, only when the user turns sync on |
 | **Firestore** | Opt-in backup of the profile and saved phrases, owner-only rules with strict schemas; conversations are never stored |
 | **Hosting** | The free hosted demo |
 
-Gemini Nano is called through Chrome's Prompt API with a real abort and session cleanup, because the SDK cannot cancel an on-device call: in testing, one runaway on-device generation blocked every later call. Cloud calls stay on Firebase AI Logic.
+**Both sides of the hybrid run through Firebase AI Logic.** Cloud calls use `InferenceMode.ONLY_IN_CLOUD`; Gemini Nano calls (suggestions and the privacy brief) use `InferenceMode.ONLY_ON_DEVICE` with a JSON response constraint. The router, not the SDK's `PREFER_ON_DEVICE`, decides between them, because each mode has its own rules (Private never reaches the cloud; Hybrid falls back to Nano). One safeguard sits underneath: the SDK cannot cancel an on-device call, and in testing a runaway generation blocked later calls. So a Nano call that passes 15 s fails, and until it settles, Nano calls go through Chrome's Prompt API directly, which can abort (`src/ai/onDevice.ts`, unit-tested).
 
 ## Accessibility
 
@@ -96,7 +97,7 @@ Pages: `/` is the app, `#/eval` runs the evaluation, `#/probe` is the Phase 0 fe
 | Path | What's there |
 |---|---|
 | `src/core/` | Pure logic, all unit-tested: abbreviation parsing, phrase memory, the three-source router, fit checks, privacy scrubbing |
-| `src/ai/` | Prompts, the cloud model (AI Logic), the on-device model (Prompt API), context condensing |
+| `src/ai/` | Prompts, the cloud model (AI Logic), the on-device model (AI Logic, with a Prompt API safeguard), context condensing |
 | `src/cloud/` | Remote Config, anonymous Auth and Firestore sync |
 | `src/app/` | The interface: conversation, typing, suggestions, keyboard, dwell, speech |
 | `src/eval/` | The 112-item evaluation set and runner |
