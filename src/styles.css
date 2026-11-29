@@ -210,5 +210,31 @@ td { vertical-align: top; border-bottom: 1px solid var(--rule-soft); padding: 8p
   * { transition: none !important; animation: none !important; }
 }
 
+/* ---------- On-screen keyboard and dwell (Phase 4) ---------- */
+.keyboard { display: grid; gap: 6px; margin-top: 10px; }
+.krow { display: flex; gap: 6px; justify-content: center; }
+.key {
+  flex: 1 1 0; max-width: 84px; min-height: 64px; padding: 0;
+  font: 600 24px var(--mono); border-width: 2px; border-radius: 6px;
+}
+.key.wide { flex: 4 1 0; max-width: 360px; font: 600 18px var(--sans); display: flex; gap: 8px; align-items: center; justify-content: center; }
+.key.wide small { font-weight: 400; color: var(--ink-3); font-size: 13px; }
+.key:active:not(:disabled) { background: var(--rule-soft); }
+
+/* Dwell: a bar fills along the bottom while the pointer rests; the choice fires when it is full. */
+.cand, .none, .key { position: relative; overflow: hidden; }
+.dwelling::after {
+  content: ''; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%;
+  background: #2563eb; transform-origin: left; animation: dwell-fill var(--dwell-ms) linear forwards;
+}
+@keyframes dwell-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .dwelling::after { animation: none !important; transform: none; opacity: 0.6; }
+}
+@media (max-width: 640px) {
+  .key { min-height: 52px; font-size: 20px; }
+  .krow { gap: 4px; }
+}
+
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; cursor: pointer; }
 .check input { width: 22px; height: 22px; margin-top: 1px; }

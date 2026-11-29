@@ -11,6 +11,9 @@ import { CLOUD_REASON_TEXT, MAX_SAVED, route, type Candidate, type PrivacyMode, 
 import { loadJson, saveJson } from '../core/store';
 import { DEMO_PROFILE } from '../probe/samples';
 import { appendCapped, promptContext, type CloudLogEntry, type Turn } from './conversation';
+import { DwellButton, DwellContext } from './Dwell';
+import { Keyboard } from './Keyboard';
+import { applyKey, DWELL_CHOICES, TEXT_SIZES, type ScreenKey, type TextSize } from './keys';
 import { speak, useVoices } from './speech';
 
 /** Pause after the last key before asking the models, so a word in progress isn't sent half-typed. */
@@ -24,6 +27,9 @@ const KEYS = {
   cloudLog: 'initially.cloudLog',
   voice: 'initially.voice',
   sync: 'initially.sync',
+  keyboard: 'initially.keyboard',
+  dwell: 'initially.dwell',
+  textSize: 'initially.textSize',
 };
 
 type SyncModule = typeof import('../cloud/sync');
@@ -63,6 +69,10 @@ export function App() {
   const [phrases, setPhrases] = usePersisted<Phrase[]>(KEYS.phrases, STARTER_PHRASES);
   const [cloudLog, setCloudLog] = usePersisted<CloudLogEntry[]>(KEYS.cloudLog, []);
   const [voice, setVoice] = usePersisted(KEYS.voice, '');
+  const [showKeyboard, setShowKeyboard] = usePersisted(KEYS.keyboard, false);
+  const [dwellMs, setDwellMs] = usePersisted(KEYS.dwell, 0);
+  const [textSize, setTextSize] = usePersisted<TextSize>(KEYS.textSize, 'normal');
+  const zoom = TEXT_SIZES.find((t) => t.id === textSize)?.zoom ?? 1;
   const voices = useVoices();
 
   const [availability, setAvailability] = useState('checking…');
@@ -287,6 +297,11 @@ export function App() {
     }
   }
 
+  function onScreenKey(key: ScreenKey) {
+    setTyped((t) => applyKey(t, key));
+    inputRef.current?.focus();
+  }
+
   function addPartnerLine(e: FormEvent) {
     e.preventDefault();
     const text = partnerDraft.trim();
@@ -312,7 +327,8 @@ export function App() {
   const waiting = slots.length > 0 && !current;
 
   return (
-    <div className="app">
+    <DwellContext.Provider value={dwellMs}>
+    <div className="app" style={{ zoom }}>
       <header className="app-head">
         <div>
           <h1>Initially</h1>
@@ -355,8 +371,13 @@ export function App() {
             </>
           ) : (
             <>
-              The on-device model isn't available in this browser ({availability}). Private mode can only use saved phrases; Hybrid mode uses
-              the cloud and says why.
+              Gemini Nano isn't available in this browser ({availability}), so Private mode can only use saved phrases. It runs in desktop Chrome
+              on a computer with enough memory or a capable graphics card.{' '}
+              {mode === 'private' ? (
+                <button onClick={() => setMode('hybrid')}>Use Hybrid (cloud, every request logged)</button>
+              ) : (
+                'Hybrid mode is using the cloud model; every request is in the Cloud log.'
+              )}
             </>
           )}
           {initError && <span className="bad"> {initError}</span>}
@@ -415,6 +436,7 @@ export function App() {
         </div>
         <p id="slot-help" className="muted small">
           1–{MAX_KEY} or click to speak · Enter speaks the first · 0 for none of these · Esc clears
+          {dwellMs > 0 && ` · rest the pointer ${(dwellMs / 1000).toFixed(1)} s to choose`}
         </p>
       </section>
 
@@ -422,11 +444,11 @@ export function App() {
         <ol className="candidates" aria-live="polite" aria-label="Suggestions">
           {shown.map((c, i) => (
             <li key={c.text}>
-              <button className={`cand ${c.source}`} onClick={() => pick(c)}>
+              <DwellButton className={`cand ${c.source}`} onActivate={() => pick(c)}>
                 <span className="num">{i + 1}</span>
                 <span className="text">{c.text}</span>
                 <span className={`badge ${c.source}`}>{badge(c)}</span>
-              </button>
+              </DwellButton>
             </li>
           ))}
         </ol>
@@ -446,11 +468,13 @@ export function App() {
           ))}
         </div>
         {slots.length > 0 && (mode === 'hybrid' || nanoReady) && (
-          <button className="none" onClick={noneOfThese} disabled={!current?.done}>
+          <DwellButton className="none" onActivate={noneOfThese} disabled={!current?.done}>
             <span className="num">0</span> None of these{mode === 'hybrid' ? ' (ask the cloud)' : ' (try again on-device)'}
-          </button>
+          </DwellButton>
         )}
       </section>
+
+      {showKeyboard && <Keyboard spelling={typed ? spellingWord(typed) : false} hasText={typed.length > 0} onKey={onScreenKey} />}
 
       <nav className="tabs" aria-label="Panels">
         {(
@@ -465,6 +489,9 @@ export function App() {
             {label}
           </button>
         ))}
+        <button aria-pressed={showKeyboard} className={showKeyboard ? 'on' : ''} onClick={() => setShowKeyboard(!showKeyboard)}>
+          Keyboard
+        </button>
         <a href="#/eval" className="muted">
           Evaluation
         </a>
@@ -549,6 +576,33 @@ export function App() {
           <div className="buttons">
             <button onClick={() => speak('This is how I sound.', voice)}>Test voice</button>
           </div>
+          <h3>Access</h3>
+          <label className="check">
+            <input type="checkbox" checked={showKeyboard} onChange={(e) => setShowKeyboard(e.target.checked)} />
+            Show the on-screen keyboard
+          </label>
+          <div className="fields">
+            <label className="field">
+              Dwell to choose (eye gaze, head pointer)
+              <select value={dwellMs} onChange={(e) => setDwellMs(Number(e.target.value))}>
+                {DWELL_CHOICES.map((ms) => (
+                  <option key={ms} value={ms}>
+                    {ms === 0 ? 'Off (click or tap)' : `${(ms / 1000).toFixed(1)} s`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Text size
+              <select value={textSize} onChange={(e) => setTextSize(e.target.value as TextSize)}>
+                {TEXT_SIZES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <h3>Sync</h3>
           <label className="check">
             <input type="checkbox" checked={syncOn} onChange={(e) => setSyncOn(e.target.checked)} />
@@ -563,5 +617,6 @@ export function App() {
         </section>
       )}
     </div>
+    </DwellContext.Provider>
   );
 }

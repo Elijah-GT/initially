@@ -1,19 +1,29 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
-const env = import.meta.env;
+// Each value is read as import.meta.env.X, so Vite inlines only these (never the whole env object).
+const CONFIG = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
 
-const REQUIRED = [
-  'VITE_FIREBASE_API_KEY',
-  'VITE_FIREBASE_AUTH_DOMAIN',
-  'VITE_FIREBASE_PROJECT_ID',
-  'VITE_FIREBASE_APP_ID',
-] as const;
+const REQUIRED = {
+  VITE_FIREBASE_API_KEY: CONFIG.apiKey,
+  VITE_FIREBASE_AUTH_DOMAIN: CONFIG.authDomain,
+  VITE_FIREBASE_PROJECT_ID: CONFIG.projectId,
+  VITE_FIREBASE_APP_ID: CONFIG.appId,
+};
 
 /** Config keys that are still empty in .env.local. */
-export const missingConfig: string[] = REQUIRED.filter((key) => !env[key]);
+export const missingConfig: string[] = Object.entries(REQUIRED)
+  .filter(([, value]) => !value)
+  .map(([key]) => key);
 
-export const projectId = env.VITE_FIREBASE_PROJECT_ID ?? '';
+export const projectId = CONFIG.projectId ?? '';
 
 let app: FirebaseApp | null = null;
 
@@ -24,24 +34,19 @@ export function getFirebaseApp(): FirebaseApp {
     throw new Error(`Missing Firebase config in .env.local: ${missingConfig.join(', ')}`);
   }
 
-  app = initializeApp({
-    apiKey: env.VITE_FIREBASE_API_KEY,
-    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-    projectId: env.VITE_FIREBASE_PROJECT_ID,
-    storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-    messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-    appId: env.VITE_FIREBASE_APP_ID,
-  });
+  app = initializeApp(CONFIG);
 
-  if (env.DEV) {
+  // Read import.meta.env directly here (not through `env`), so Vite replaces DEV with false in a
+  // production build and drops this branch and the debug token from the bundle entirely.
+  if (import.meta.env.DEV) {
     // Debug provider for localhost. On first run the SDK prints a token to the console;
     // register it under App Check > Apps > Manage debug tokens. Never ship this in a build.
     (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string }).FIREBASE_APPCHECK_DEBUG_TOKEN =
-      env.VITE_APPCHECK_DEBUG_TOKEN || true;
+      import.meta.env.VITE_APPCHECK_DEBUG_TOKEN || true;
   }
 
   initializeAppCheck(app, {
-    provider: new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || 'debug-only-placeholder'),
+    provider: new ReCaptchaEnterpriseProvider(import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || 'debug-only-placeholder'),
     isTokenAutoRefreshEnabled: true,
   });
 
