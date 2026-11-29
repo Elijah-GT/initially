@@ -24,7 +24,7 @@ Target: about 2:45, public on YouTube, English captions (upload the narration be
 | 1:55 | Wi-Fi back on. Click **Keyboard**; Settings → dwell **1.0 s**. Rest the pointer on keys; the blue bar fills; letters appear. Rest on a suggestion; it's spoken. | For eye-gaze and head-pointer users, everything works by dwelling: look at a key or a sentence and it's chosen. |
 | 2:15 | Firebase console → Remote Config: change `cloud_context` to `condensed`, publish. Reload the app: the Hybrid label reads "Nano condenses what it sees". Type a line, then show its Cloud log entry: the on-device note, and no profile in what was sent. | Remote Config changes behaviour without a new release. In condensed mode, Gemini Nano summarizes the private profile on the device and code strips names and ages, so the cloud never sees them. |
 | 2:35 | The results table from the README. | On 100 new test sentences, Hybrid found 71, and with initials alone it saves three quarters of the keystrokes. Repeats are found every time. |
-| 2:45 | URL card: initially-46805.web.app · GitHub link. | Initially. Type less, say more. |
+| 2:45 | URL card: initially-46805.web.app · github.com/Elijah-GT/initially | Initially. Type less, say more. |
 
 After recording: set `cloud_context` back to `full` in Remote Config.
 

@@ -6,7 +6,7 @@ Paste each section into the matching Devpost field.
 
 **Tagline:** Type the first letter of each word. Pick the sentence you meant. Hear it spoken.
 
-**Links:** demo https://initially-46805.web.app · code _GitHub URL_ · video _YouTube URL_
+**Links:** demo https://initially-46805.web.app · code https://github.com/Elijah-GT/initially · video _YouTube URL_
 
 ---
 
