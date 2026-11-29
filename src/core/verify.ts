@@ -56,6 +56,41 @@ export function wordDifferences(a: string, b: string): number {
   return x.reduce((n, word, i) => n + (word === y[i] ? 0 : 1), 0);
 }
 
+/**
+ * How well a sentence fits the slots: one point per word in the right position that fits its slot,
+ * minus half a point per word too many or too few. A perfect fit scores slots.length.
+ */
+export function fitScore(sentence: string, slots: Slot[]): number {
+  const words = sentenceWords(sentence);
+  const matched = slots.filter((slot, i) => {
+    const word = words[i];
+    if (!word) return false;
+    return slot.kind === 'initial' ? word.startsWith(slot.letter) : bare(word) === bare(slot.word);
+  }).length;
+  return matched - Math.abs(words.length - slots.length) / 2;
+}
+
+/**
+ * Orders free-form suggestions by fit, best first, dropping repeats and any that fit fewer than
+ * half the slots or leave out a spelled word. Used for on-device suggestions, which are written
+ * freely (they read far more naturally that way) rather than forced letter by letter.
+ */
+export function rankByFit(candidates: string[], slots: Slot[]): string[] {
+  const seen = new Set<string>();
+  const spelled = slots.filter((s) => s.kind === 'word').map((s) => bare(s.word));
+  return candidates
+    .map((text, order) => ({ text: text.trim(), order, score: fitScore(text, slots) }))
+    .filter(({ text, score }) => {
+      const key = normalizeSentence(text);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      const words = sentenceWords(text).map(bare);
+      return score >= slots.length / 2 && spelled.every((w) => words.includes(w));
+    })
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((c) => c.text);
+}
+
 /** Initials-only abbreviation of a sentence: "I want to go home" -> "iwtgh". */
 export function initialsOf(sentence: string): string {
   return sentenceWords(sentence)

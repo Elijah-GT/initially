@@ -24,6 +24,8 @@ export type CloudLogEntry = {
   response: string;
   ms: number;
   error?: string;
+  /** What happened on this device first (condensed mode): what stayed here and what code removed. */
+  onDevice?: string;
 };
 
 export function appendCapped<T>(list: T[], item: T, max = 50): T[] {

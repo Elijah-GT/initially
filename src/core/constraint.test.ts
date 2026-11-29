@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAbbreviation } from './abbrev';
-import { linesRegex, sentencePattern } from './constraint';
+import { linesRegex, patternSchema, sentencePattern } from './constraint';
 import { SAMPLES } from '../probe/samples';
 
 const full = (input: string) => new RegExp(`^${sentencePattern(parseAbbreviation(input))}$`);
@@ -16,6 +16,18 @@ describe('sentencePattern', () => {
     expect(full('t maria ish').test('Tell Maria I said hello')).toBe(true);
     expect(full('ifmb').test("I'm feeling much better")).toBe(true);
     expect(full('ymbh').test('Yes, my back hurts!')).toBe(true);
+  });
+
+  it('rejects mixed-case spelled words', () => {
+    expect(full('cw watch it').test('Can we Watch it together')).toBe(true);
+    expect(full('cw watch it').test('Can we WaTch it together')).toBe(false);
+  });
+
+  it('bounds the number and length of sentences in the JSON schema', () => {
+    const schema = patternSchema(parseAbbreviation('ily'), 3) as {
+      properties: { sentences: { maxItems: number; minItems: number; items: { maxLength: number } } };
+    };
+    expect(schema.properties.sentences).toMatchObject({ minItems: 1, maxItems: 3, items: { maxLength: 120 } });
   });
 
   it('accepts every Phase 0 target', () => {

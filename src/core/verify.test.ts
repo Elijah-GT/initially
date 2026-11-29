@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { parseAbbreviation } from './abbrev';
-import { checkCandidates, initialsOf, matchesSlots, normalizeSentence, sentenceWords, wordDifferences } from './verify';
+import { checkCandidates, fitScore, initialsOf, matchesSlots, normalizeSentence, rankByFit, sentenceWords, wordDifferences } from './verify';
+
+describe('fitScore and rankByFit', () => {
+  const s = parseAbbreviation('ys oatmeal p');
+
+  it('scores matching positions and penalises length differences', () => {
+    expect(fitScore('Yes, some oatmeal please', s)).toBe(4);
+    expect(fitScore('Yes, oatmeal sounds perfect', s)).toBe(2);
+    expect(fitScore('Yes oatmeal please', s)).toBe(0.5);
+  });
+
+  it('orders by fit, keeps sentences with the spelled word, drops weak fits and repeats', () => {
+    expect(
+      rankByFit(['Oatmeal, thanks', 'Yes, oatmeal please', 'Yes, some oatmeal please', 'yes, some oatmeal please!', 'Yes, some toast please', 'Yes, some oatmeal, please, quickly'], s),
+    ).toEqual(['Yes, some oatmeal please', 'Yes, some oatmeal, please, quickly']);
+  });
+});
 
 const slots = (input: string) => parseAbbreviation(input);
 

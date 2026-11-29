@@ -186,7 +186,8 @@ td { vertical-align: top; border-bottom: 1px solid var(--rule-soft); padding: 8p
 
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; }
 .tabs button.on { background: var(--ink); color: var(--paper); }
-.tabs a { margin-left: auto; font-size: 13px; }
+.tabs a { font-size: 13px; }
+.tabs a:first-of-type { margin-left: auto; }
 
 .panel { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin-top: 12px; }
 .panel h2 { margin: 0 0 6px; font-size: 18px; }

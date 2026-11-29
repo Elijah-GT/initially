@@ -144,6 +144,35 @@ describe('route', () => {
   });
 });
 
+describe('cloud-first policy (always)', () => {
+  const always = (typed: string, extra: Partial<RouteRequest> = {}) => req(typed, { policy: 'always', ...extra });
+
+  it('sends every Hybrid input to the cloud first, with or without a spelled word', () => {
+    expect(cloudReason(always('iwtg home'))).toBe('hybrid');
+    expect(cloudReason(always('iwtgh'))).toBe('hybrid');
+    expect(shouldRunNano(always('iwtg home'))).toBe(false);
+    expect(cloudReason(always('iwtgh', { mode: 'private' }))).toBeNull();
+    expect(shouldRunNano(always('iwtgh', { mode: 'private' }))).toBe(true);
+  });
+
+  it('does not run Nano when the cloud finds a fit', async () => {
+    const d = deps({ cloud: vi.fn(async () => ['I want to go home']) });
+    const final = await route(always('iwtg home'), d, () => {});
+    expect(d.onDevice).not.toHaveBeenCalled();
+    expect(final.candidates).toEqual([expect.objectContaining({ source: 'cloud', reason: 'hybrid' })]);
+  });
+
+  it('falls back to Nano when the cloud fails or finds nothing', async () => {
+    for (const cloud of [vi.fn(async () => Promise.reject(new Error('offline'))), vi.fn(async () => ['Nope'])]) {
+      const d = deps({ cloud });
+      const final = await route(always('iwtg home'), d, () => {});
+      expect(d.onDevice).toHaveBeenCalled();
+      expect(final.candidates.map((c) => c.source)).toEqual(['on-device', 'on-device']);
+      expect(final.pending).toEqual([]);
+    }
+  });
+});
+
 describe('keystrokesSaved', () => {
   it('counts the typed keys plus one pick against the full sentence', () => {
     expect(keystrokesSaved('iwtgh', 'I want to go home')).toBeCloseTo(1 - 6 / 17);

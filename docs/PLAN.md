@@ -24,11 +24,13 @@ Pieces separated by single spaces alternate between runs of initials and spelled
 
 ## Three sources, one router
 
+**Revised Nov 28, 11 am PST after the Phase 3 evaluation** (held-out set, see `docs/EVAL.md`): forced letter-by-letter Nano output was mostly nonsense (about 10% exact) and could hang; the cloud got about 59% exact. The design is now cloud-first in Hybrid mode.
+
 | Order | Source | Runs when | Badge |
 |---|---|---|---|
 | 0 | **Phrase memory** (no AI): saved and previously spoken sentences whose initials and words fit | Always, instantly | Saved |
-| 1 | **Nano on-device**: 5 candidates, constrained to fit, with the profile and recent conversation | Always (when the model is available) | On-device |
-| 2 | **Cloud Gemini**: same prompt plus the rejected guesses | Hybrid mode only, and only when the input has **no spelled word**, or the user presses **None of these**, or Nano is unavailable or errors | Cloud, plus the reason |
+| 1 | **Cloud Gemini** (Firebase AI Logic): candidates checked to fit exactly | Hybrid mode, for every new input (`cloud_policy = always`) | Cloud, plus the reason |
+| 2 | **Nano on-device** (Chrome Prompt API, cancellable): writes likely replies freely from the conversation, the spelled word and the letters; code ranks them by fit | Private mode, offline, or when the cloud fails | On-device |
 
 - **Two modes, chosen by the user:**
   - **Private:** the cloud never runs. When nothing local fits, the app suggests "spell one word to narrow it down".
@@ -36,7 +38,7 @@ Pieces separated by single spaces alternate between runs of initials and spelled
 - Every candidate passes the code checker; misses are dropped.
 - Every sentence the user speaks goes into phrase memory, so repeats become instant and local.
 - **Cloud log:** every cloud call records the time, reason, model, exact text sent and response. It's stored locally and can be cleared.
-- **SDK fact to handle:** `PREFER_ON_DEVICE` doesn't fall back when the on-device call throws, so the router catches Nano errors and escalates itself (in Hybrid mode).
+- **SDK facts to handle:** `PREFER_ON_DEVICE` doesn't fall back when the on-device call throws, and the SDK can't cancel an on-device call (one runaway generation blocked every later call in the evaluation). So Nano is called through Chrome's Prompt API directly with a real abort and session cleanup, and the router handles fallback itself. The cloud path stays on Firebase AI Logic with App Check.
 
 ## Firebase products
 
@@ -44,7 +46,7 @@ Pieces separated by single spaces alternate between runs of initials and spelled
 |---|---|
 | AI Logic | Constrained on-device model per abbreviation shape; cloud model for escalation |
 | App Check | Debug token in dev (working); reCAPTCHA Enterprise when hosted |
-| Remote Config | `cloud_model` (`gemini-3.5-flash-lite`), `candidate_count` (5), `history_turns` (6), `cloud_policy` (`no_keyword`), `prompt_version` (`v1`) |
+| Remote Config | `cloud_model` (`gemini-3.5-flash-lite`), `candidate_count` (5), `history_turns` (6), `cloud_policy` (`always`; also `no_keyword`, `on_request`), `prompt_version` (`v1`) |
 | Auth | Anonymous, only when sync is turned on; optional Google sign-in later |
 | Firestore | Opt-in sync (off by default, because the profile can hold health details): `users/{uid}` (`profile`, `updatedAt`) and `users/{uid}/phrases/{hash}` (`text`, `uses`, `lastUsed`). Owner-only rules with strict schemas, offline cache, Standard edition in nam5. Conversation text is never stored |
 | Hosting | Free hosted demo |

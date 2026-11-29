@@ -10,10 +10,10 @@ import {
 import type { Slot } from '../core/abbrev';
 import { linesRegex, patternSchema, sentencePattern } from '../core/constraint';
 import { getFirebaseApp } from '../firebase';
-import { EXPAND_SYSTEM, MEDFACTS_SYSTEM, REPLY_SYSTEM, fewShotMessages } from './prompts';
+import { EXPAND_SYSTEM, JUDGE_SYSTEM, MEDFACTS_SYSTEM, REPLY_SYSTEM, fewShotMessages } from './prompts';
 
 export type Mode = 'ONLY_ON_DEVICE' | 'PREFER_ON_DEVICE' | 'ONLY_IN_CLOUD';
-export type Task = 'expand-plain' | 'expand-fewshot' | 'medfacts' | 'reply';
+export type Task = 'expand-plain' | 'expand-fewshot' | 'medfacts' | 'reply' | 'judge';
 
 export const CLOUD_MODEL = 'gemini-3.5-flash-lite';
 
@@ -58,6 +58,9 @@ const TRIALS_CLOUD = Schema.object({
   },
 });
 
+const JUDGE_DEVICE = { type: 'object', properties: { match: { type: 'integer' } }, required: ['match'] };
+const JUDGE_CLOUD = Schema.object({ properties: { match: Schema.integer() } });
+
 function specFor(task: Task): TaskSpec {
   switch (task) {
     case 'expand-plain':
@@ -68,6 +71,8 @@ function specFor(task: Task): TaskSpec {
       return { system: REPLY_SYSTEM, examples: [], deviceSchema: SENTENCES_DEVICE, cloudSchema: SENTENCES_CLOUD };
     case 'medfacts':
       return { system: MEDFACTS_SYSTEM, examples: [], deviceSchema: TRIALS_DEVICE, cloudSchema: TRIALS_CLOUD };
+    case 'judge':
+      return { system: JUDGE_SYSTEM, examples: [], deviceSchema: JUDGE_DEVICE, cloudSchema: JUDGE_CLOUD };
   }
 }
 

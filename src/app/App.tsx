@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { chromeModelAvailability } from '../ai/chrome';
+import { condenseCache } from '../ai/condense';
 import { expandInCloud, expandOnDevice, initializeOnDevice } from '../ai/expand';
-import { expansionPrompt } from '../ai/prompts';
+import { expansionPrompt, type ExpansionContext } from '../ai/prompts';
 import { DEFAULT_CONFIG, type AppConfig } from '../config';
 import { formatSlots, parseAbbreviation, type Slot } from '../core/abbrev';
+import { privateTerms, scrub } from '../core/privacy';
 import { findPhrases, mergePhrases, recordPhrase, removePhrase, STARTER_PHRASES, type Phrase } from '../core/phrases';
 import { CLOUD_REASON_TEXT, MAX_SAVED, route, type Candidate, type PrivacyMode, type RouteState } from '../core/router';
 import { loadJson, saveJson } from '../core/store';
@@ -73,6 +75,8 @@ export function App() {
   const [panel, setPanel] = useState<Panel>(null);
 
   const runId = useRef(0);
+  const condense = useMemo(() => condenseCache(), []);
+  const condensed = mode === 'hybrid' && config.cloud_context === 'condensed';
   const inputRef = useRef<HTMLInputElement>(null);
   const slots = useMemo(() => parseAbbreviation(typed), [typed]);
   const slotKey = formatSlots(slots);
@@ -105,6 +109,16 @@ export function App() {
       stop();
     };
   }, []);
+
+  // Condensed context: Nano writes the brief as soon as the conversation changes, before typing starts.
+  useEffect(() => {
+    if (!condensed || !nanoReady) return;
+    const timer = setTimeout(() => {
+      const { history } = promptContext(turns, config.history_turns);
+      void condense(profile.trim(), history);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [condensed, nanoReady, turns, profile, config.history_turns, condense]);
 
   // Opt-in sync: sign in anonymously, merge this device's phrases with the account's, then follow the account.
   useEffect(() => {
@@ -156,6 +170,18 @@ export function App() {
       const { phrases, turns, profile, mode } = latest.current;
       const { partnerSaid, history } = promptContext(turns, config.history_turns);
       const context = (avoid: string[]) => ({ profile: profile.trim() || undefined, history, avoid });
+      // What the cloud gets. Condensed: Nano's brief instead of the profile and earlier lines, and the
+      // last line with private terms removed by code. Full: the profile and history as written.
+      const cloudInput = async (avoid: string[]): Promise<{ said: string; ctx: ExpansionContext; note?: string }> => {
+        if (config.cloud_context !== 'condensed') return { said: partnerSaid, ctx: context(avoid) };
+        const said = scrub(partnerSaid, privateTerms(profile));
+        const c = nanoReady ? await condense(profile.trim(), history) : null;
+        const removed = said.removed + (c?.removedFromBrief ?? 0);
+        const note = c
+          ? `Condensed on this device by Gemini Nano in ${c.ms} ms: ${c.keptChars} characters of About me and earlier lines stayed here. Private words removed by code: ${removed}.`
+          : `${nanoReady ? 'Condensing failed' : 'On-device model unavailable'}: sent no About me or earlier lines. Private words removed by code: ${removed}.`;
+        return { said: said.text, ctx: { brief: c?.brief || undefined, avoid }, note };
+      };
       void route(
         { slots: forSlots, mode, policy: config.cloud_policy, count: config.candidate_count, nanoReady, rejected: rejectedNow },
         {
@@ -163,10 +189,19 @@ export function App() {
           onDevice: async (s, avoid) => (await expandOnDevice(s, partnerSaid, context(avoid), config.candidate_count)).sentences,
           cloud: async (s, avoid, reason) => {
             const started = performance.now();
+            const { said, ctx, note } = await cloudInput(avoid);
             try {
-              const c = await expandInCloud(s, partnerSaid, context(avoid), config.candidate_count);
+              const c = await expandInCloud(s, said, ctx, config.candidate_count);
               setCloudLog((log) =>
-                appendCapped(log, { at: Date.now(), reason: CLOUD_REASON_TEXT[reason], model: c.model, prompt: c.prompt, response: c.raw, ms: c.ms }),
+                appendCapped(log, {
+                  at: Date.now(),
+                  reason: CLOUD_REASON_TEXT[reason],
+                  model: c.model,
+                  prompt: c.prompt,
+                  response: c.raw,
+                  ms: c.ms,
+                  onDevice: note,
+                }),
               );
               return c.sentences;
             } catch (err) {
@@ -175,7 +210,8 @@ export function App() {
                   at: Date.now(),
                   reason: CLOUD_REASON_TEXT[reason],
                   model: config.cloud_model,
-                  prompt: expansionPrompt(s, partnerSaid, config.candidate_count, 'json', context(avoid)),
+                  prompt: expansionPrompt(s, said, config.candidate_count, 'json', ctx),
+                  onDevice: note,
                   response: '',
                   ms: Math.round(performance.now() - started),
                   error: errorText(err),
@@ -190,7 +226,7 @@ export function App() {
         },
       );
     },
-    [config, nanoReady, setCloudLog],
+    [config, nanoReady, setCloudLog, condense],
   );
 
   // New input: saved phrases show at once; the models are asked after a short pause.
@@ -289,7 +325,15 @@ export function App() {
           </button>
           <button role="radio" aria-checked={mode === 'hybrid'} className={mode === 'hybrid' ? 'on' : ''} onClick={() => setMode('hybrid')}>
             Hybrid
-            <small>{config.cloud_policy === 'no_keyword' ? 'cloud helps when no word is spelled' : 'cloud only when asked'}</small>
+            <small>
+              {config.cloud_policy === 'always'
+                ? config.cloud_context === 'condensed'
+                  ? 'cloud suggests; Nano condenses what it sees'
+                  : 'cloud suggests, logged'
+                : config.cloud_policy === 'no_keyword'
+                  ? 'cloud helps when no word is spelled'
+                  : 'cloud only when asked'}
+            </small>
           </button>
         </div>
         <div className="readout" aria-live="polite">
@@ -421,6 +465,9 @@ export function App() {
             {label}
           </button>
         ))}
+        <a href="#/eval" className="muted">
+          Evaluation
+        </a>
         <a href="#/probe" className="muted">
           Phase 0 probe
         </a>
@@ -474,6 +521,7 @@ export function App() {
               <summary>
                 {new Date(e.at).toLocaleTimeString()} · {e.reason} · {e.model} · {e.ms} ms{e.error ? ` · failed: ${e.error}` : ''}
               </summary>
+              {e.onDevice && <p className="muted">{e.onDevice}</p>}
               <h3>Sent</h3>
               <pre>{e.prompt}</pre>
               <h3>Received</h3>
@@ -509,7 +557,7 @@ export function App() {
           {syncStatus && <p className="muted">{syncStatus}</p>}
           <h3>Remote Config ({configSource === 'remote' ? 'from Firebase' : 'built-in defaults'})</h3>
           <p className="muted mono">
-            cloud_policy={config.cloud_policy} · candidate_count={config.candidate_count} · history_turns={config.history_turns} ·
+            cloud_policy={config.cloud_policy} · cloud_context={config.cloud_context} · candidate_count={config.candidate_count} · history_turns={config.history_turns} ·
             cloud_model={config.cloud_model} · prompt_version={config.prompt_version}
           </p>
         </section>

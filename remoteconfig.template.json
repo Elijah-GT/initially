@@ -1,8 +1,13 @@
 {
   "parameters": {
     "cloud_policy": {
-      "defaultValue": { "value": "no_keyword" },
-      "description": "When Hybrid mode uses the cloud by itself. no_keyword: whenever no word is spelled out. on_request: only on None of these or an on-device failure.",
+      "defaultValue": { "value": "always" },
+      "description": "How Hybrid mode uses the cloud. always: the cloud suggests for every new input, Nano is the fallback. no_keyword: Nano first, the cloud when no word is spelled out. on_request: Nano first, the cloud only on None of these or an on-device failure.",
+      "valueType": "STRING"
+    },
+    "cloud_context": {
+      "defaultValue": { "value": "full" },
+      "description": "What context the cloud gets in Hybrid mode. condensed: a brief written on-device by Gemini Nano, with names, ages and acronyms from About me removed by code; the profile and earlier lines never leave the device. full: the profile and recent conversation.",
       "valueType": "STRING"
     },
     "candidate_count": {
